@@ -267,14 +267,31 @@ body {
   z-index: 6;
 }
 
-.photo-mode-bar button {
-  background: var(--accent);
+.photo-mode-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.photo-mode-bar .export-pill-btn {
+  background: linear-gradient(135deg, #f9b4cf 0%, #f18ab3 100%);
   color: #181016;
   border: none;
   border-radius: 8px;
-  padding: 5px 10px;
+  padding: 6px 12px;
   font-size: 12px;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.photo-mode-bar .back-pill-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -461,6 +478,16 @@ body {
   border-radius: 50%;
   background: linear-gradient(145deg, #ffffff 0%, #fde1ec 100%);
   box-shadow: 0 0 18px rgba(244, 168, 196, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shutter-label {
+  color: #181016;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
 }
 
 /* 螢幕補光與快門閃爍 */

@@ -22,6 +22,7 @@
 
   const btnStartCamera = document.getElementById('btn-start-camera');
   const btnImportFallback = document.getElementById('btn-import-fallback');
+  const btnExportPhotoTop = document.getElementById('btn-export-photo-top');
   const btnBackCamera = document.getElementById('btn-back-camera');
   const btnFlash = document.getElementById('btn-flash');
   const flashLabel = document.getElementById('flash-label');
@@ -29,6 +30,7 @@
   const btnTune = document.getElementById('btn-tune');
   const btnResetTune = document.getElementById('btn-reset-tune');
   const btnShutter = document.getElementById('btn-shutter');
+  const shutterLabel = document.getElementById('shutter-label');
   const btnSwitchCamera = document.getElementById('btn-switch-camera');
   const btnGallery = document.getElementById('btn-gallery');
   const fileInput = document.getElementById('file-input');
@@ -44,6 +46,7 @@
   const resultImage = document.getElementById('result-image');
   const btnCloseResult = document.getElementById('btn-close-result');
   const btnSavePhoto = document.getElementById('btn-save-photo');
+  const btnDownloadFile = document.getElementById('btn-download-file');
   const btnImportAnother = document.getElementById('btn-import-another');
   const toastEl = document.getElementById('toast');
 
@@ -234,6 +237,7 @@
       await video.play();
 
       mode = 'camera';
+      shutterLabel.classList.add('hidden');
       photoModeBar.classList.add('hidden');
       cameraOverlay.classList.add('hidden');
 
@@ -360,15 +364,31 @@
     );
   }
 
-  // 儲存成品到 iPhone 相簿（優先使用 Web Share API，降級為直接下載）
-  async function saveCapturedPhoto() {
-    if (!lastCaptureBlob || !lastCaptureUrl) return;
-
+  function getFilename() {
     const timestamp = new Date()
       .toISOString()
       .replace(/[-:T.]/g, '')
       .slice(0, 14);
-    const filename = `G7x2_${timestamp}.jpg`;
+    return `G7x2_${timestamp}.jpg`;
+  }
+
+  // 直接下載 JPG 檔案
+  function downloadCapturedFile() {
+    if (!lastCaptureUrl) return;
+    const link = document.createElement('a');
+    link.href = lastCaptureUrl;
+    link.download = getFilename();
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    showToast('圖片已開始下載');
+  }
+
+  // 儲存成品到 iPhone 相簿（優先使用 Web Share API，降級為直接下載）
+  async function saveCapturedPhoto() {
+    if (!lastCaptureBlob || !lastCaptureUrl) return;
+
+    const filename = getFilename();
     const file = new File([lastCaptureBlob], filename, { type: 'image/jpeg' });
 
     // iOS Safari 支援分享檔案 -> 點「儲存影像」直接進入系統相簿
@@ -386,13 +406,7 @@
     }
 
     // 桌面或其他瀏覽器：直接下載檔案
-    const link = document.createElement('a');
-    link.href = lastCaptureUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    showToast('圖片已下載儲存');
+    downloadCapturedFile();
   }
 
   // 從相簿匯入照片套用 G7x2 濾鏡
@@ -410,8 +424,9 @@
       cameraOverlay.classList.add('hidden');
       resultModal.classList.add('hidden');
       photoModeBar.classList.remove('hidden');
+      shutterLabel.classList.remove('hidden');
       renderSinglePhoto();
-      showToast('已載入照片，調整濾鏡後按快門即可輸出');
+      showToast('已套用濾鏡！按「儲存／下載」或下方「存圖」即可下載');
       URL.revokeObjectURL(url);
     };
     img.onerror = () => {
@@ -426,6 +441,8 @@
   btnStartCamera.addEventListener('click', startCamera);
   btnImportFallback.addEventListener('click', () => fileInput.click());
   btnImportAnother.addEventListener('click', () => fileInput.click());
+  btnExportPhotoTop.addEventListener('click', capturePhoto);
+  btnDownloadFile.addEventListener('click', downloadCapturedFile);
   fileInput.addEventListener('change', handleFileSelected);
 
   btnBackCamera.addEventListener('click', () => {

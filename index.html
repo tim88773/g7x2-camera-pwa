@@ -74,7 +74,10 @@
         <!-- 匯入照片修圖模式提示條 -->
         <div id="photo-mode-bar" class="photo-mode-bar hidden">
           <span>相簿套濾鏡模式</span>
-          <button id="btn-back-camera" type="button">回到相機</button>
+          <div class="photo-mode-actions">
+            <button id="btn-export-photo-top" class="export-pill-btn" type="button">儲存／下載</button>
+            <button id="btn-back-camera" class="back-pill-btn" type="button">回到相機</button>
+          </div>
         </div>
       </div>
     </section>
@@ -131,7 +134,9 @@
         </div>
 
         <button id="btn-shutter" class="shutter-btn" type="button" aria-label="拍照並產生濾鏡圖片">
-          <span class="shutter-inner"></span>
+          <span class="shutter-inner">
+            <span id="shutter-label" class="shutter-label hidden">存圖</span>
+          </span>
         </button>
 
         <div class="right-slot">
@@ -160,8 +165,9 @@
       </div>
       <p class="result-tip">iPhone 可按「儲存到相簿」直接存入，或長按圖片選擇「加入照片」。</p>
       <div class="result-actions">
-        <button id="btn-save-photo" class="primary-btn" type="button">儲存到相簿</button>
-        <button id="btn-import-another" class="secondary-btn" type="button">從相簿選圖套濾鏡</button>
+        <button id="btn-save-photo" class="primary-btn" type="button">儲存到相簿（iPhone 分享）</button>
+        <button id="btn-download-file" class="secondary-btn" type="button">直接下載圖片檔（JPG）</button>
+        <button id="btn-import-another" class="secondary-btn" type="button">再選一張照片套濾鏡</button>
       </div>
     </div>
   </div>
