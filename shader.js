@@ -143,18 +143,12 @@ const FRAGMENT_SHADER_SRC = `
 
     vec3 col = orig;
 
-    // 1. 柔光與微美肌（降低生硬銳化 + 亮部奶油光暈）
+    // 1. 高光奶油柔光（只疊加亮部光暈，不把整張圖糊掉，保留五官與細節清晰度）
     if (u_glow > 0.01) {
-      vec3 blurNear = sampleSoftBlur(uv, 2.2);
-      vec3 blurWide = sampleSoftBlur(uv, 5.5);
-
-      // 柔化微小瑕疵但不失真
-      col = mix(col, blurNear, u_glow * 0.28);
-
-      // 亮部光暈（Bloom）以 Screen 方式柔和疊加
+      vec3 blurWide = sampleSoftBlur(uv, 3.8);
       float blurLuma = dot(blurWide, vec3(0.299, 0.587, 0.114));
-      vec3 bloom = blurWide * smoothstep(0.42, 0.98, blurLuma);
-      col = 1.0 - (1.0 - col) * (1.0 - bloom * (u_glow * 0.34));
+      vec3 bloom = blurWide * smoothstep(0.52, 0.98, blurLuma);
+      col = 1.0 - (1.0 - col) * (1.0 - bloom * (u_glow * 0.28));
     }
 
     // 2. 曝光提亮與柔和陰影拉升（G7x2 通透感）

@@ -262,11 +262,31 @@
     }
   }
 
-  // 計算高畫質輸出解析度
-  function getExportDimensions(srcW, srcH) {
-    const targetAspect = RATIOS[ratioIndex].value;
-    const maxEdge = 2048;
+  // 取得目前裝置 WebGL 支援的最大安全邊長（最高保留 4096px 原圖畫質）
+  function getMaxSafeEdge() {
+    if (renderer && renderer.gl) {
+      const maxTex = renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) || 4096;
+      return Math.min(maxTex, 4096);
+    }
+    return 4096;
+  }
 
+  // 計算高畫質輸出解析度（相簿模式保留原圖完整比例與解析度）
+  function getExportDimensions(srcW, srcH, keepOriginalAspect = false) {
+    const maxEdge = getMaxSafeEdge();
+
+    if (keepOriginalAspect) {
+      if (srcW <= maxEdge && srcH <= maxEdge) {
+        return { outW: srcW, outH: srcH };
+      }
+      const scale = maxEdge / Math.max(srcW, srcH);
+      return {
+        outW: Math.round(srcW * scale),
+        outH: Math.round(srcH * scale),
+      };
+    }
+
+    const targetAspect = RATIOS[ratioIndex].value;
     let outW;
     let outH;
     const srcAspect = srcW / srcH;
@@ -331,9 +351,9 @@
       const source = isCamera ? video : importedImage;
       const srcW = isCamera ? video.videoWidth : (importedImage.width || importedImage.naturalWidth);
       const srcH = isCamera ? video.videoHeight : (importedImage.height || importedImage.naturalHeight);
-      const { outW, outH } = getExportDimensions(srcW, srcH);
+      const { outW, outH } = getExportDimensions(srcW, srcH, !isCamera);
 
-      // 直接用同一個 WebGL 畫布以高解析度渲染一幀並立即匯出
+      // 直接用同一個 WebGL 畫布以最高解析度渲染一幀並立即匯出
       renderer.render(
         source,
         srcW,
@@ -344,7 +364,7 @@
         isCamera && facingMode === 'user'
       );
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.98);
 
       if (screenFlash.classList.contains('active')) {
         screenFlash.classList.remove('active');
@@ -422,9 +442,9 @@
     downloadCapturedFile();
   }
 
-  // 將超高解析度照片安全縮放至最大邊 2048px（防止 iOS Safari WebGL 爆記憶體）
+  // 僅在超過 WebGL 上限（4096px）時才安全縮放，保留 1200 萬畫素原圖
   function normalizeImageForWebGL(img) {
-    const maxEdge = 2048;
+    const maxEdge = getMaxSafeEdge();
     const w = img.naturalWidth;
     const h = img.naturalHeight;
     if (w <= maxEdge && h <= maxEdge) return img;
