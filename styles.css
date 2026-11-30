@@ -825,3 +825,106 @@ body {
   height: 30px;
   border-radius: 8px;
 }
+
+/* 長按對比原圖按鈕與浮標 */
+.compare-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 12, 16, 0.64);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  z-index: 5;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.compare-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.compare-btn.active,
+.compare-btn:active {
+  transform: scale(0.94);
+  background: rgba(244, 168, 196, 0.34);
+  border-color: var(--accent);
+}
+
+.compare-badge {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  pointer-events: none;
+  z-index: 7;
+}
+
+/* 批次修圖切換列 */
+.batch-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.batch-nav-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* 批次成品縮圖橫列 */
+.batch-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px;
+  scrollbar-width: none;
+}
+
+.batch-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.batch-thumb {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid transparent;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: all 0.15s ease;
+}
+
+.batch-thumb.active {
+  border-color: var(--accent);
+  opacity: 1;
+}

@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- 前鏡頭柔光補光遮罩 -->
@@ -93,6 +93,18 @@
           <button class="zoom-chip" data-zoom="2" type="button">2x</button>
         </div>
 
+        <!-- 長按對比原圖按鈕（像美圖秀秀前後對比鍵） -->
+        <button id="btn-compare" class="compare-btn" type="button" title="按住對比原圖" aria-label="按住對比原圖">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <line x1="12" y1="4" x2="12" y2="20"></line>
+          </svg>
+          <span>對比</span>
+        </button>
+
+        <!-- 按住對比時顯示的原圖浮標 -->
+        <div id="compare-badge" class="compare-badge hidden">原圖</div>
+
         <!-- 相機尚未啟動或無權限時的提示層 -->
         <div id="camera-overlay" class="camera-overlay">
           <div class="overlay-card">
@@ -106,12 +118,16 @@
           </div>
         </div>
 
-        <!-- 匯入照片修圖模式提示條 -->
+        <!-- 匯入照片修圖模式提示條（支援單張與多張批次） -->
         <div id="photo-mode-bar" class="photo-mode-bar hidden">
-          <span>相簿套濾鏡模式</span>
+          <div class="batch-nav-group">
+            <button id="btn-batch-prev" class="batch-nav-btn hidden" type="button" aria-label="上一張">◀</button>
+            <span id="photo-mode-label">相簿套濾鏡</span>
+            <button id="btn-batch-next" class="batch-nav-btn hidden" type="button" aria-label="下一張">▶</button>
+          </div>
           <div class="photo-mode-actions">
             <button id="btn-export-photo-top" class="export-pill-btn" type="button">儲存／下載</button>
-            <button id="btn-back-camera" class="back-pill-btn" type="button">回到相機</button>
+            <button id="btn-back-camera" class="back-pill-btn" type="button">回相機</button>
           </div>
         </div>
       </div>
@@ -147,9 +163,10 @@
     <footer class="bottom-controls">
       <!-- 濾鏡預設膠囊列 -->
       <div id="preset-strip" class="preset-strip" role="tablist" aria-label="濾鏡風格">
-        <button class="preset-chip active" data-preset="classic" type="button">G7x2 冷白</button>
+        <button class="preset-chip active" data-preset="linxiang" type="button">林襄 G7x2</button>
+        <button class="preset-chip" data-preset="g12" type="button">閃光 G12</button>
+        <button class="preset-chip" data-preset="classic" type="button">G7x2 冷白</button>
         <button class="preset-chip" data-preset="pink" type="button">G7x2 粉嫩</button>
-        <button class="preset-chip" data-preset="flash" type="button">G7x2 閃光</button>
         <button class="preset-chip" data-preset="creamy" type="button">G7x2 奶油</button>
         <button class="preset-chip" data-preset="original" type="button">原圖</button>
       </div>
@@ -171,7 +188,7 @@
               <polyline points="21 15 16 10 5 21"></polyline>
             </svg>
           </button>
-          <input id="file-input" type="file" accept="image/*" class="hidden" />
+          <input id="file-input" type="file" accept="image/*" multiple class="hidden" />
         </div>
 
         <button id="btn-shutter" class="shutter-btn" type="button" aria-label="拍照並產生濾鏡圖片">
@@ -205,6 +222,7 @@
         <img id="result-image" alt="套用 G7x2 濾鏡後的成品照片" />
         <video id="result-video" class="hidden" controls playsinline loop></video>
       </div>
+      <div id="batch-strip" class="batch-strip hidden" aria-label="批次成品預覽"></div>
       <p id="result-tip" class="result-tip">iPhone 可按「儲存到相簿」直接存入，或長按圖片選擇「加入照片」。</p>
       <div class="result-actions">
         <button id="btn-save-photo" class="primary-btn" type="button">儲存到相簿（iPhone 分享）</button>
@@ -217,7 +235,7 @@
   <!-- 輕量提示吐司 -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="shader.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="shader.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

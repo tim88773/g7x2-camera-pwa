@@ -1,12 +1,9 @@
 /**
- * G7x2 PWA 相機主控邏輯（v5 CameraKit 體驗升級版）
- * 支援：前後鏡頭切換、拍照/錄影無縫切換、雙指縮放與焦段按鈕、九宮格構圖線、
- *       點擊對焦框與上下滑動調亮度、即時 WebGL 濾鏡、前鏡頭螢幕補光、
- *       4096px 原圖解析度匯出、iPhone Web Share 儲存相簿、相簿選圖套濾鏡
+ * G7x2 PWA 相機主控邏輯（v6 林襄閃光 G7x2 / G12 + 長按對比 + 多張批次修圖）
  */
 
 (() => {
-  const STORAGE_KEY = 'g7x2_camera_settings_v1';
+  const STORAGE_KEY = 'g7x2_camera_settings_v2';
   const RATIOS = [
     { id: '3-4', label: '3:4', value: 3 / 4 },
     { id: '9-16', label: '9:16', value: 9 / 16 },
@@ -20,12 +17,17 @@
   const cameraOverlay = document.getElementById('camera-overlay');
   const overlayMessage = document.getElementById('overlay-message');
   const photoModeBar = document.getElementById('photo-mode-bar');
+  const photoModeLabel = document.getElementById('photo-mode-label');
+  const btnBatchPrev = document.getElementById('btn-batch-prev');
+  const btnBatchNext = document.getElementById('btn-batch-next');
   const gridOverlay = document.getElementById('grid-overlay');
   const focusReticle = document.getElementById('focus-reticle');
   const focusExpVal = document.getElementById('focus-exp-val');
   const recIndicator = document.getElementById('rec-indicator');
   const recTimerEl = document.getElementById('rec-timer');
   const zoomBar = document.getElementById('zoom-bar');
+  const btnCompare = document.getElementById('btn-compare');
+  const compareBadge = document.getElementById('compare-badge');
   const captureModeStrip = document.getElementById('capture-mode-strip');
 
   const btnStartCamera = document.getElementById('btn-start-camera');
@@ -55,6 +57,7 @@
   const resultTitle = document.getElementById('result-title');
   const resultImage = document.getElementById('result-image');
   const resultVideo = document.getElementById('result-video');
+  const batchStrip = document.getElementById('batch-strip');
   const resultTip = document.getElementById('result-tip');
   const btnCloseResult = document.getElementById('btn-close-result');
   const btnSavePhoto = document.getElementById('btn-save-photo');
@@ -80,23 +83,26 @@
   let renderer = null;
   let stream = null;
   let rafId = null;
-  let facingMode = 'user'; // 預設前鏡頭
+  let facingMode = 'user';
   let ratioIndex = 0;
   let flashOn = false;
   let gridOn = false;
-  let mode = 'camera'; // 'camera' | 'photo'（相簿匯入模式）
+  let comparingOriginal = false;
+  let mode = 'camera'; // 'camera' | 'photo'
   let captureType = 'photo'; // 'photo' | 'video'
   let currentZoom = 1.0;
-  let importedImage = null;
-  let currentPresetKey = 'classic';
-  let currentParams = { ...window.G7X2_PRESETS.classic };
 
-  // 最近輸出成品（圖片或影片）
-  let lastCaptureBlob = null;
-  let lastCaptureUrl = null;
-  let lastCaptureKind = 'image'; // 'image' | 'video'
-  let lastCaptureExt = 'jpg';
-  let lastCaptureMime = 'image/jpeg';
+  // 相簿單張／多張批次狀態
+  let importedImages = [];
+  let importedIndex = 0;
+
+  // 預設直接套用「林襄 G7x2 (20%)」
+  let currentPresetKey = 'linxiang';
+  let currentParams = { ...window.G7X2_PRESETS.linxiang };
+
+  // 最近輸出成品（支援單張圖片、多張批次圖片或影片）
+  let outputItems = []; // [{ blob, url, mime, ext, kind }]
+  let activeOutputIndex = 0;
 
   // 錄影狀態
   let mediaRecorder = null;
@@ -106,7 +112,7 @@
   let recStartTime = 0;
   let recTimerInterval = null;
 
-  // 手勢狀態（雙指縮放 / 點擊對焦＋滑動調曝光）
+  // 觸控手勢狀態
   let pinchStartDist = 0;
   let pinchStartZoom = 1.0;
   let isPinching = false;
@@ -116,7 +122,6 @@
   let dragStartExp = 0;
   let toastTimer = null;
 
-  // 讀取上次儲存的濾鏡與格線設定
   function loadSavedSettings() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -161,7 +166,30 @@
     return val > 0 ? `+${val}` : `${val}`;
   }
 
-  // 同步滑桿、格線、焦段與預設按鈕 UI
+  function getActiveImportedImage() {
+    if (!importedImages.length) return null;
+    return importedImages[Math.max(0, Math.min(importedIndex, importedImages.length - 1))];
+  }
+
+  function syncBatchBarUI() {
+    const total = importedImages.length;
+    if (mode !== 'photo' || total === 0) return;
+
+    if (total > 1) {
+      photoModeLabel.textContent = `批次 ${importedIndex + 1} / ${total}`;
+      btnBatchPrev.classList.remove('hidden');
+      btnBatchNext.classList.remove('hidden');
+      btnExportPhotoTop.textContent = `批次存 ${total} 張`;
+      shutterLabel.textContent = `存${total}張`;
+    } else {
+      photoModeLabel.textContent = '相簿套濾鏡';
+      btnBatchPrev.classList.add('hidden');
+      btnBatchNext.classList.add('hidden');
+      btnExportPhotoTop.textContent = '儲存／下載';
+      shutterLabel.textContent = '存圖';
+    }
+  }
+
   function syncControlsUI() {
     sliders.intensity.value = Math.round(currentParams.intensity * 100);
     sliders.pink.value = Math.round(currentParams.pink * 100);
@@ -184,6 +212,7 @@
 
     syncZoomUI();
     syncCaptureModeUI();
+    syncBatchBarUI();
   }
 
   function syncZoomUI() {
@@ -223,14 +252,12 @@
     if (mode === 'photo') renderSinglePhoto();
   }
 
-  // 初始化單一 WebGL 渲染器（避免 iOS 雙 Context 記憶體問題）
   function initRenderers() {
     if (!renderer) {
       renderer = new window.G7x2Renderer(canvas);
     }
   }
 
-  // 取得目前裝置 WebGL 支援的最大安全邊長（最高保留 4096px 原圖畫質）
   function getMaxSafeEdge() {
     if (renderer && renderer.gl) {
       const maxTex = renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) || 4096;
@@ -239,7 +266,6 @@
     return 4096;
   }
 
-  // 計算預覽 Canvas 尺寸（平衡清晰度與 60fps 流暢度）
   function getPreviewSize() {
     const rect = viewportFrame.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -248,7 +274,6 @@
     return { w, h };
   }
 
-  // 持續渲染相機即時畫面
   function startRenderLoop() {
     cancelAnimationFrame(rafId);
     const loop = () => {
@@ -262,7 +287,8 @@
           h,
           currentParams,
           facingMode === 'user',
-          currentZoom
+          currentZoom,
+          comparingOriginal
         );
       }
       rafId = requestAnimationFrame(loop);
@@ -270,16 +296,15 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  // 繪製匯入的靜態照片
   function renderSinglePhoto() {
-    if (!importedImage || !renderer) return;
+    const img = getActiveImportedImage();
+    if (!img || !renderer) return;
     const { w, h } = getPreviewSize();
-    const srcW = importedImage.width || importedImage.naturalWidth;
-    const srcH = importedImage.height || importedImage.naturalHeight;
-    renderer.render(importedImage, srcW, srcH, w, h, currentParams, false, 1.0);
+    const srcW = img.width || img.naturalWidth;
+    const srcH = img.height || img.naturalHeight;
+    renderer.render(img, srcW, srcH, w, h, currentParams, false, 1.0, comparingOriginal);
   }
 
-  // 停止現有相機串流
   function stopCameraStream() {
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
@@ -287,7 +312,6 @@
     }
   }
 
-  // 啟動相機
   async function startCamera() {
     if (isRecording) stopVideoRecording();
 
@@ -331,7 +355,6 @@
     }
   }
 
-  // 後鏡頭手電筒補光控制
   async function updateRearTorch() {
     if (!stream || facingMode !== 'environment') return;
     const track = stream.getVideoTracks()[0];
@@ -346,7 +369,6 @@
     }
   }
 
-  // 計算高畫質輸出解析度（相簿模式保留原圖完整比例與解析度）
   function getExportDimensions(srcW, srcH, keepOriginalAspect = false) {
     const maxEdge = getMaxSafeEdge();
 
@@ -395,42 +417,88 @@
     return new Blob([u8], { type: mime });
   }
 
-  // 顯示成品預覽視窗（支援照片與影片）
-  function openResultModal(blob, kind, mime, ext) {
-    if (lastCaptureUrl) {
-      URL.revokeObjectURL(lastCaptureUrl);
-    }
-    lastCaptureBlob = blob;
-    lastCaptureUrl = URL.createObjectURL(blob);
-    lastCaptureKind = kind;
-    lastCaptureMime = mime;
-    lastCaptureExt = ext;
+  function clearOutputUrls() {
+    outputItems.forEach((item) => {
+      if (item.url) URL.revokeObjectURL(item.url);
+    });
+    outputItems = [];
+    activeOutputIndex = 0;
+  }
 
-    if (kind === 'image') {
-      resultTitle.textContent = '已套用 G7x2 濾鏡（照片）';
-      resultTip.textContent = 'iPhone 可按「儲存到相簿」直接存入，或長按圖片選擇「加入照片」。';
-      resultImage.src = lastCaptureUrl;
+  function showOutputItemAt(index) {
+    if (!outputItems.length) return;
+    activeOutputIndex = Math.max(0, Math.min(index, outputItems.length - 1));
+    const item = outputItems[activeOutputIndex];
+
+    if (item.kind === 'image') {
+      resultImage.src = item.url;
       resultImage.classList.remove('hidden');
       resultVideo.pause();
       resultVideo.removeAttribute('src');
       resultVideo.classList.add('hidden');
-
-      lastThumb.src = lastCaptureUrl;
-      lastThumb.classList.remove('hidden');
-      galleryIcon.classList.add('hidden');
     } else {
-      resultTitle.textContent = '已套用 G7x2 濾鏡（影片）';
-      resultTip.textContent = 'iPhone 可按「儲存到相簿」→「儲存影片」，或直接下載檔案。';
       resultImage.classList.add('hidden');
-      resultVideo.src = lastCaptureUrl;
+      resultVideo.src = item.url;
       resultVideo.classList.remove('hidden');
       resultVideo.play().catch(() => {});
     }
 
+    batchStrip.querySelectorAll('.batch-thumb').forEach((el, idx) => {
+      el.classList.toggle('active', idx === activeOutputIndex);
+    });
+  }
+
+  function openResultModal(items) {
+    clearOutputUrls();
+    outputItems = items.map((it) => ({
+      ...it,
+      url: URL.createObjectURL(it.blob),
+    }));
+
+    const first = outputItems[0];
+    const count = outputItems.length;
+
+    if (first.kind === 'image') {
+      lastThumb.src = first.url;
+      lastThumb.classList.remove('hidden');
+      galleryIcon.classList.add('hidden');
+    }
+
+    if (count > 1) {
+      resultTitle.textContent = `已完成批次套用（共 ${count} 張）`;
+      resultTip.textContent = `iPhone 點「儲存全部 ${count} 張」→「儲存 ${count} 張影像」可一次存入相簿！`;
+      btnSavePhoto.textContent = `儲存全部 ${count} 張到相簿（iPhone 分享）`;
+      btnDownloadFile.textContent = `全部下載（${count} 個 JPG 檔）`;
+
+      batchStrip.innerHTML = '';
+      outputItems.forEach((item, idx) => {
+        const thumb = document.createElement('img');
+        thumb.src = item.url;
+        thumb.alt = `成品 ${idx + 1}`;
+        thumb.className = 'batch-thumb' + (idx === 0 ? ' active' : '');
+        thumb.addEventListener('click', () => showOutputItemAt(idx));
+        batchStrip.appendChild(thumb);
+      });
+      batchStrip.classList.remove('hidden');
+    } else if (first.kind === 'video') {
+      resultTitle.textContent = '已套用 G7x2 濾鏡（影片）';
+      resultTip.textContent = 'iPhone 可按「儲存到相簿」→「儲存影片」，或直接下載檔案。';
+      btnSavePhoto.textContent = '儲存到相簿（iPhone 分享）';
+      btnDownloadFile.textContent = '直接下載影片檔';
+      batchStrip.classList.add('hidden');
+    } else {
+      resultTitle.textContent = '已套用濾鏡（照片）';
+      resultTip.textContent = 'iPhone 可按「儲存到相簿」直接存入，或長按圖片選擇「加入照片」。';
+      btnSavePhoto.textContent = '儲存到相簿（iPhone 分享）';
+      btnDownloadFile.textContent = '直接下載圖片檔（JPG）';
+      batchStrip.classList.add('hidden');
+    }
+
+    showOutputItemAt(0);
     resultModal.classList.remove('hidden');
   }
 
-  // 拍照或輸出相簿套濾鏡成品
+  // 拍照或輸出相簿單張／多張批次成品
   async function capturePhoto() {
     try {
       if (!renderer) {
@@ -443,53 +511,76 @@
         showToast('相機準備中，請稍候再拍');
         return;
       }
-      if (!isCamera && !importedImage) {
-        showToast('請先選擇一張照片');
+      if (!isCamera && importedImages.length === 0) {
+        showToast('請先選擇照片');
         return;
       }
 
-      if (isCamera && flashOn && facingMode === 'user') {
-        screenFlash.classList.add('active');
-        await new Promise((resolve) => setTimeout(resolve, 260));
+      if (isCamera) {
+        if (flashOn && facingMode === 'user') {
+          screenFlash.classList.add('active');
+          await new Promise((resolve) => setTimeout(resolve, 260));
+        }
+
+        triggerShutterAnimation();
+
+        const srcW = video.videoWidth;
+        const srcH = video.videoHeight;
+        const { outW, outH } = getExportDimensions(srcW, srcH, false);
+
+        renderer.render(
+          video,
+          srcW,
+          srcH,
+          outW,
+          outH,
+          currentParams,
+          facingMode === 'user',
+          currentZoom,
+          false
+        );
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.98);
+        if (screenFlash.classList.contains('active')) {
+          screenFlash.classList.remove('active');
+        }
+
+        const blob = dataURLToBlob(dataUrl);
+        openResultModal([{ blob, kind: 'image', mime: 'image/jpeg', ext: 'jpg' }]);
+        return;
+      }
+
+      // 相簿模式：支援單張或多張批次一次輸出
+      const total = importedImages.length;
+      if (total > 1) {
+        showToast(`正在批次套用濾鏡（共 ${total} 張）...`);
+        await new Promise((resolve) => setTimeout(resolve, 40));
       }
 
       triggerShutterAnimation();
+      const results = [];
 
-      const source = isCamera ? video : importedImage;
-      const srcW = isCamera ? video.videoWidth : (importedImage.width || importedImage.naturalWidth);
-      const srcH = isCamera ? video.videoHeight : (importedImage.height || importedImage.naturalHeight);
-      const { outW, outH } = getExportDimensions(srcW, srcH, !isCamera);
+      for (let i = 0; i < total; i++) {
+        const img = importedImages[i];
+        const srcW = img.width || img.naturalWidth;
+        const srcH = img.height || img.naturalHeight;
+        const { outW, outH } = getExportDimensions(srcW, srcH, true);
 
-      renderer.render(
-        source,
-        srcW,
-        srcH,
-        outW,
-        outH,
-        currentParams,
-        isCamera && facingMode === 'user',
-        isCamera ? currentZoom : 1.0
-      );
-
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.98);
-
-      if (screenFlash.classList.contains('active')) {
-        screenFlash.classList.remove('active');
+        renderer.render(img, srcW, srcH, outW, outH, currentParams, false, 1.0, false);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.98);
+        const blob = dataURLToBlob(dataUrl);
+        results.push({ blob, kind: 'image', mime: 'image/jpeg', ext: 'jpg' });
       }
 
-      if (!isCamera) {
-        renderSinglePhoto();
-      }
-
-      const blob = dataURLToBlob(dataUrl);
-      openResultModal(blob, 'image', 'image/jpeg', 'jpg');
+      // 恢復預覽尺寸
+      renderSinglePhoto();
+      openResultModal(results);
     } catch (err) {
       console.error('產生圖片失敗:', err);
       showToast('產生圖片發生錯誤：' + (err && err.message ? err.message : '請重試'));
     }
   }
 
-  // 偵測瀏覽器最佳錄影編碼格式（iOS Safari 優先 MP4，Chrome 優先 WebM）
   function pickSupportedVideoMime() {
     const candidates = [
       { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
@@ -514,7 +605,6 @@
     recTimerEl.textContent = `${mm}:${ss}`;
   }
 
-  // 開始錄影（錄製套好 G7x2 濾鏡的即時畫面）
   async function startVideoRecording() {
     if (!renderer || video.readyState < 2) {
       showToast('請先開啟相機再開始錄影');
@@ -531,7 +621,6 @@
       const canvasStream = canvas.captureStream(30);
       const tracks = [...canvasStream.getVideoTracks()];
 
-      // 嘗試取得麥克風收音（若使用者拒絕則靜音錄影，不中斷）
       try {
         audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         audioStream.getAudioTracks().forEach((t) => tracks.push(t));
@@ -565,7 +654,7 @@
         }
 
         if (blob.size > 0) {
-          openResultModal(blob, 'video', finalMime, finalExt);
+          openResultModal([{ blob, kind: 'video', mime: finalMime, ext: finalExt }]);
         } else {
           showToast('錄影時間過短，未產生影片');
         }
@@ -578,7 +667,7 @@
       recIndicator.classList.remove('hidden');
       recTimerInterval = setInterval(updateRecTimer, 500);
       syncCaptureModeUI();
-      showToast('開始錄影（已即時套用 G7x2 濾鏡）');
+      showToast('開始錄影（已即時套用濾鏡）');
     } catch (err) {
       console.error('啟動錄影失敗:', err);
       showToast('啟動錄影失敗：' + (err && err.message ? err.message : '請重試'));
@@ -596,36 +685,45 @@
     }
   }
 
-  function getFilename() {
+  function makeFilename(ext, idx, total) {
     const timestamp = new Date()
       .toISOString()
       .replace(/[-:T.]/g, '')
       .slice(0, 14);
-    return `G7x2_${timestamp}.${lastCaptureExt}`;
+    const suffix = total > 1 ? `_${String(idx + 1).padStart(2, '0')}` : '';
+    return `G7x2_${timestamp}${suffix}.${ext}`;
   }
 
-  function downloadCapturedFile() {
-    if (!lastCaptureUrl) return;
-    const link = document.createElement('a');
-    link.href = lastCaptureUrl;
-    link.download = getFilename();
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    showToast('檔案已開始下載');
+  async function downloadCapturedFiles() {
+    if (!outputItems.length) return;
+    const total = outputItems.length;
+    for (let i = 0; i < total; i++) {
+      const item = outputItems[i];
+      const link = document.createElement('a');
+      link.href = item.url;
+      link.download = makeFilename(item.ext, i, total);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      if (total > 1 && i < total - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 240));
+      }
+    }
+    showToast(total > 1 ? `已開始下載全部 ${total} 個檔案` : '檔案已開始下載');
   }
 
-  async function saveCapturedPhoto() {
-    if (!lastCaptureBlob || !lastCaptureUrl) return;
+  async function saveCapturedPhotos() {
+    if (!outputItems.length) return;
+    const total = outputItems.length;
+    const files = outputItems.map(
+      (item, idx) => new File([item.blob], makeFilename(item.ext, idx, total), { type: item.mime })
+    );
 
-    const filename = getFilename();
-    const file = new File([lastCaptureBlob], filename, { type: lastCaptureMime });
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (navigator.canShare && navigator.canShare({ files })) {
       try {
         await navigator.share({
-          files: [file],
-          title: lastCaptureKind === 'video' ? 'G7x2 濾鏡影片' : 'G7x2 濾鏡照片',
+          files,
+          title: total > 1 ? `G7x2 批次濾鏡照片（${total}張）` : 'G7x2 濾鏡成品',
         });
         showToast('已完成分享 / 儲存');
         return;
@@ -634,10 +732,9 @@
       }
     }
 
-    downloadCapturedFile();
+    await downloadCapturedFiles();
   }
 
-  // 僅在超過 WebGL 上限（4096px）時才安全縮放，保留 1200 萬畫素原圖
   function normalizeImageForWebGL(img) {
     const maxEdge = getMaxSafeEdge();
     const w = img.naturalWidth;
@@ -652,42 +749,97 @@
     return tmp;
   }
 
-  // 從相簿匯入照片套用 G7x2 濾鏡
-  function handleFileSelected(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const normalized = normalizeImageForWebGL(img);
+          resolve(normalized);
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('無法讀取圖片'));
+      };
+      img.src = url;
+    });
+  }
+
+  // 從相簿匯入單張或多張照片
+  async function handleFileSelected(event) {
+    const fileList = event.target.files ? Array.from(event.target.files) : [];
+    if (!fileList.length) return;
 
     if (isRecording) stopVideoRecording();
 
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        initRenderers();
-        importedImage = normalizeImageForWebGL(img);
-        mode = 'photo';
-        cancelAnimationFrame(rafId);
-        cameraOverlay.classList.add('hidden');
-        resultModal.classList.add('hidden');
-        photoModeBar.classList.remove('hidden');
-        shutterLabel.classList.remove('hidden');
-        syncCaptureModeUI();
-        renderSinglePhoto();
-        showToast('已套用濾鏡！按「儲存／下載」或下方「存圖」即可下載');
-      } catch (err) {
-        console.error('載入照片失敗:', err);
-        showToast('載入照片失敗：' + (err && err.message ? err.message : '請重試'));
-      } finally {
-        URL.revokeObjectURL(url);
+    try {
+      initRenderers();
+      if (fileList.length > 1) {
+        showToast(`正在載入 ${fileList.length} 張照片...`);
       }
-    };
-    img.onerror = () => {
-      showToast('無法讀取這張圖片');
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-    fileInput.value = '';
+
+      const loaded = [];
+      for (const file of fileList) {
+        try {
+          const normalized = await loadImageFile(file);
+          loaded.push(normalized);
+        } catch {
+          // 跳過無法讀取的檔案
+        }
+      }
+
+      if (!loaded.length) {
+        showToast('無法讀取選擇的圖片');
+        return;
+      }
+
+      importedImages = loaded;
+      importedIndex = 0;
+      mode = 'photo';
+      cancelAnimationFrame(rafId);
+      cameraOverlay.classList.add('hidden');
+      resultModal.classList.add('hidden');
+      photoModeBar.classList.remove('hidden');
+      shutterLabel.classList.remove('hidden');
+      syncControlsUI();
+      renderSinglePhoto();
+
+      if (loaded.length > 1) {
+        showToast(`已載入 ${loaded.length} 張照片！可左右預覽，按「批次存 ${loaded.length} 張」一次輸出`);
+      } else {
+        showToast('已套用濾鏡！長按右下「對比」可看原圖，按「儲存／下載」存圖');
+      }
+    } catch (err) {
+      console.error('載入照片失敗:', err);
+      showToast('載入照片失敗：' + (err && err.message ? err.message : '請重試'));
+    } finally {
+      fileInput.value = '';
+    }
   }
+
+  // 長按對比原圖控制
+  function setComparing(active) {
+    if (comparingOriginal === active) return;
+    comparingOriginal = active;
+    btnCompare.classList.toggle('active', active);
+    compareBadge.classList.toggle('hidden', !active);
+    if (mode === 'photo') renderSinglePhoto();
+  }
+
+  btnCompare.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    setComparing(true);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+    btnCompare.addEventListener(evt, () => setComparing(false));
+  });
+  btnCompare.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // 點擊對焦框與上下滑動調整曝光亮度
   function showFocusAt(clientX, clientY) {
@@ -700,7 +852,6 @@
     focusExpVal.textContent = formatExposureLabel(currentParams.exposure);
     focusReticle.classList.remove('hidden');
 
-    // 重新觸發彈出動畫
     focusReticle.style.animation = 'none';
     void focusReticle.offsetWidth;
     focusReticle.style.animation = '';
@@ -719,7 +870,6 @@
     return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
   }
 
-  // 取景器觸控手勢：雙指捏合縮放 ＋ 單指點擊對焦與上下滑調亮度
   canvas.addEventListener(
     'touchstart',
     (e) => {
@@ -770,7 +920,6 @@
     if (e.touches.length === 0) dragExpActive = false;
   });
 
-  // 桌面滑鼠點擊取景器也支援顯示對焦框
   canvas.addEventListener('click', (e) => {
     showFocusAt(e.clientX, e.clientY);
   });
@@ -780,11 +929,26 @@
   btnImportFallback.addEventListener('click', () => fileInput.click());
   btnImportAnother.addEventListener('click', () => fileInput.click());
   btnExportPhotoTop.addEventListener('click', capturePhoto);
-  btnDownloadFile.addEventListener('click', downloadCapturedFile);
+  btnDownloadFile.addEventListener('click', downloadCapturedFiles);
   fileInput.addEventListener('change', handleFileSelected);
 
+  btnBatchPrev.addEventListener('click', () => {
+    if (importedImages.length <= 1) return;
+    importedIndex = (importedIndex - 1 + importedImages.length) % importedImages.length;
+    syncBatchBarUI();
+    renderSinglePhoto();
+  });
+
+  btnBatchNext.addEventListener('click', () => {
+    if (importedImages.length <= 1) return;
+    importedIndex = (importedIndex + 1) % importedImages.length;
+    syncBatchBarUI();
+    renderSinglePhoto();
+  });
+
   btnBackCamera.addEventListener('click', () => {
-    importedImage = null;
+    importedImages = [];
+    importedIndex = 0;
     startCamera();
   });
 
@@ -850,7 +1014,6 @@
     syncCaptureModeUI();
   });
 
-  // 滑桿即時微調
   Object.entries(sliders).forEach(([key, input]) => {
     input.addEventListener('input', () => {
       currentParams[key] = Number(input.value) / 100;
@@ -884,9 +1047,10 @@
   });
 
   btnGallery.addEventListener('click', () => {
-    if (lastCaptureUrl) {
+    if (outputItems.length > 0) {
       resultModal.classList.remove('hidden');
-      if (lastCaptureKind === 'video') {
+      const cur = outputItems[activeOutputIndex];
+      if (cur && cur.kind === 'video') {
         resultVideo.play().catch(() => {});
       }
     } else {
@@ -899,13 +1063,12 @@
     resultModal.classList.add('hidden');
   });
 
-  btnSavePhoto.addEventListener('click', saveCapturedPhoto);
+  btnSavePhoto.addEventListener('click', saveCapturedPhotos);
 
   window.addEventListener('resize', () => {
     if (mode === 'photo') renderSinglePhoto();
   });
 
-  // 註冊 Service Worker
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch((err) => {
@@ -914,7 +1077,6 @@
     });
   }
 
-  // 初始化
   loadSavedSettings();
   syncControlsUI();
 })();
