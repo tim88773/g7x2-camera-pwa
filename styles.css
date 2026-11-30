@@ -16,6 +16,8 @@
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 html,
@@ -592,6 +594,7 @@ body {
   object-fit: contain;
   display: block;
   -webkit-touch-callout: default;
+  -webkit-user-select: auto;
   user-select: auto;
 }
 
@@ -846,6 +849,9 @@ body {
   -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
   z-index: 5;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: transform 0.12s ease, background 0.15s ease;
 }
 

@@ -832,11 +832,25 @@
     if (mode === 'photo') renderSinglePhoto();
   }
 
-  btnCompare.addEventListener('pointerdown', (e) => {
+  btnCompare.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      setComparing(true);
+    },
+    { passive: false }
+  );
+  ['touchend', 'touchcancel'].forEach((evt) => {
+    btnCompare.addEventListener(evt, (e) => {
+      e.preventDefault();
+      setComparing(false);
+    });
+  });
+  btnCompare.addEventListener('mousedown', (e) => {
     e.preventDefault();
     setComparing(true);
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+  ['mouseup', 'mouseleave'].forEach((evt) => {
     btnCompare.addEventListener(evt, () => setComparing(false));
   });
   btnCompare.addEventListener('contextmenu', (e) => e.preventDefault());
