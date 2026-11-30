@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>G7x2 濾鏡相機</title>
+
+  <!-- iOS PWA 設定：加入主畫面後全螢幕執行 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="G7x2 相機" />
+  <meta name="theme-color" content="#0a0a0c" />
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 前鏡頭柔光補光遮罩 -->
+  <div id="screen-flash" class="screen-flash" aria-hidden="true"></div>
+
+  <!-- 快門閃爍動畫 -->
+  <div id="shutter-flash" class="shutter-flash" aria-hidden="true"></div>
+
+  <main class="camera-app">
+    <!-- 頂部工具列 -->
+    <header class="top-bar">
+      <button id="btn-flash" class="icon-btn" type="button" title="補光燈" aria-label="切換補光燈">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span id="flash-label" class="btn-badge">關</span>
+      </button>
+
+      <button id="btn-ratio" class="pill-btn" type="button" title="切換畫幅比例">
+        3:4
+      </button>
+
+      <button id="btn-tune" class="icon-btn" type="button" title="微調濾鏡參數" aria-label="微調濾鏡參數">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14"></line>
+          <line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x1="20" y1="21" x2="20" y2="16"></line>
+          <line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line>
+          <line x1="9" y1="8" x2="15" y2="8"></line>
+          <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+      </button>
+    </header>
+
+    <!-- 即時濾鏡取景器 -->
+    <section class="viewport-wrapper">
+      <div id="viewport-frame" class="viewport-frame ratio-3-4">
+        <video id="camera-video" playsinline autoplay muted></video>
+        <canvas id="gl-canvas"></canvas>
+
+        <!-- 相機尚未啟動或無權限時的提示層 -->
+        <div id="camera-overlay" class="camera-overlay">
+          <div class="overlay-card">
+            <div class="overlay-badge">G7x2</div>
+            <h2>啟動 G7x2 濾鏡相機</h2>
+            <p id="overlay-message">請允許相機權限，即可即時預覽冷白粉嫩濾鏡並拍照存圖。</p>
+            <div class="overlay-actions">
+              <button id="btn-start-camera" class="primary-btn" type="button">開啟相機</button>
+              <button id="btn-import-fallback" class="secondary-btn" type="button">從相簿套用濾鏡</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 匯入照片修圖模式提示條 -->
+        <div id="photo-mode-bar" class="photo-mode-bar hidden">
+          <span>相簿套濾鏡模式</span>
+          <button id="btn-back-camera" type="button">回到相機</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 可收合微調面板 -->
+    <section id="tune-panel" class="tune-panel hidden" aria-label="濾鏡微調">
+      <div class="tune-header">
+        <span>G7x2 專屬調色微調</span>
+        <button id="btn-reset-tune" type="button">重設</button>
+      </div>
+      <div class="tune-grid">
+        <label class="slider-row">
+          <span>濾鏡強度 <strong id="val-intensity">85%</strong></span>
+          <input id="slider-intensity" type="range" min="0" max="100" value="85" />
+        </label>
+        <label class="slider-row">
+          <span>冷白粉嫩 <strong id="val-pink">60%</strong></span>
+          <input id="slider-pink" type="range" min="0" max="100" value="60" />
+        </label>
+        <label class="slider-row">
+          <span>奶油柔光 <strong id="val-glow">38%</strong></span>
+          <input id="slider-glow" type="range" min="0" max="100" value="38" />
+        </label>
+        <label class="slider-row">
+          <span>畫面亮度 <strong id="val-exposure">+12</strong></span>
+          <input id="slider-exposure" type="range" min="-30" max="40" value="12" />
+        </label>
+      </div>
+    </section>
+
+    <!-- 底部控制區 -->
+    <footer class="bottom-controls">
+      <!-- 濾鏡預設膠囊列 -->
+      <div id="preset-strip" class="preset-strip" role="tablist" aria-label="濾鏡風格">
+        <button class="preset-chip active" data-preset="classic" type="button">G7x2 冷白</button>
+        <button class="preset-chip" data-preset="pink" type="button">G7x2 粉嫩</button>
+        <button class="preset-chip" data-preset="flash" type="button">G7x2 閃光</button>
+        <button class="preset-chip" data-preset="creamy" type="button">G7x2 奶油</button>
+        <button class="preset-chip" data-preset="original" type="button">原圖</button>
+      </div>
+
+      <!-- 主操作列：相簿/預覽 | 快門 | 翻轉鏡頭 -->
+      <div class="shutter-row">
+        <div class="left-slot">
+          <button id="btn-gallery" class="thumb-btn" type="button" title="檢視最近拍攝或匯入照片" aria-label="最近拍攝或匯入照片">
+            <img id="last-thumb" class="hidden" alt="最近拍攝預覽" />
+            <svg id="gallery-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+          </button>
+          <input id="file-input" type="file" accept="image/*" class="hidden" />
+        </div>
+
+        <button id="btn-shutter" class="shutter-btn" type="button" aria-label="拍照並產生濾鏡圖片">
+          <span class="shutter-inner"></span>
+        </button>
+
+        <div class="right-slot">
+          <button id="btn-switch-camera" class="circle-btn" type="button" title="切換前後鏡頭" aria-label="切換前後鏡頭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+              <path d="M16 16h5v5"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- 拍完成品預覽與一鍵存圖彈窗 -->
+  <div id="result-modal" class="result-modal hidden" role="dialog" aria-modal="true" aria-label="照片成品">
+    <div class="result-card">
+      <div class="result-header">
+        <span>已套用 G7x2 濾鏡</span>
+        <button id="btn-close-result" class="text-btn" type="button">完成</button>
+      </div>
+      <div class="result-preview-wrap">
+        <img id="result-image" alt="套用 G7x2 濾鏡後的成品照片" />
+      </div>
+      <p class="result-tip">iPhone 可按「儲存到相簿」直接存入，或長按圖片選擇「加入照片」。</p>
+      <div class="result-actions">
+        <button id="btn-save-photo" class="primary-btn" type="button">儲存到相簿</button>
+        <button id="btn-import-another" class="secondary-btn" type="button">從相簿選圖套濾鏡</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量提示吐司 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="shader.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
