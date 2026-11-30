@@ -66,8 +66,6 @@
 
   // 應用狀態
   let renderer = null;
-  let captureRenderer = null;
-  let captureCanvas = null;
   let stream = null;
   let rafId = null;
   let facingMode = 'user'; // 預設前鏡頭，方便自拍體驗
@@ -146,14 +144,10 @@
     if (mode === 'photo') renderSinglePhoto();
   }
 
-  // 初始化 WebGL 渲染器
+  // 初始化單一 WebGL 渲染器（避免 iOS 雙 Context 記憶體問題）
   function initRenderers() {
     if (!renderer) {
       renderer = new window.G7x2Renderer(canvas);
-    }
-    if (!captureCanvas) {
-      captureCanvas = document.createElement('canvas');
-      captureRenderer = new window.G7x2Renderer(captureCanvas);
     }
   }
 
@@ -191,10 +185,12 @@
   function renderSinglePhoto() {
     if (!importedImage || !renderer) return;
     const { w, h } = getPreviewSize();
+    const srcW = importedImage.width || importedImage.naturalWidth;
+    const srcH = importedImage.height || importedImage.naturalHeight;
     renderer.render(
       importedImage,
-      importedImage.naturalWidth,
-      importedImage.naturalHeight,
+      srcW,
+      srcH,
       w,
       h,
       currentParams,
@@ -293,75 +289,92 @@
     shutterFlash.classList.add('flash-anim');
   }
 
+  // 將 DataURL 轉成 Blob（跨瀏覽器最穩定）
+  function dataURLToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = parts[0].match(/:(.*?);/)[1];
+    const binary = atob(parts[1]);
+    const len = binary.length;
+    const u8 = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      u8[i] = binary.charCodeAt(i);
+    }
+    return new Blob([u8], { type: mime });
+  }
+
   // 拍照或輸出相簿套濾鏡成品
   async function capturePhoto() {
-    if (!renderer) {
-      showToast('請先開啟相機或從相簿選擇照片');
-      return;
+    try {
+      if (!renderer) {
+        showToast('請先開啟相機或從相簿選擇照片');
+        return;
+      }
+
+      const isCamera = mode === 'camera';
+      if (isCamera && (video.readyState < 2 || !video.videoWidth)) {
+        showToast('相機準備中，請稍候再拍');
+        return;
+      }
+      if (!isCamera && !importedImage) {
+        showToast('請先選擇一張照片');
+        return;
+      }
+
+      // 前鏡頭補光模擬：全螢幕亮起柔白光 260ms
+      if (isCamera && flashOn && facingMode === 'user') {
+        screenFlash.classList.add('active');
+        await new Promise((resolve) => setTimeout(resolve, 260));
+      }
+
+      triggerShutterAnimation();
+
+      const source = isCamera ? video : importedImage;
+      const srcW = isCamera ? video.videoWidth : (importedImage.width || importedImage.naturalWidth);
+      const srcH = isCamera ? video.videoHeight : (importedImage.height || importedImage.naturalHeight);
+      const { outW, outH } = getExportDimensions(srcW, srcH);
+
+      // 直接用同一個 WebGL 畫布以高解析度渲染一幀並立即匯出
+      renderer.render(
+        source,
+        srcW,
+        srcH,
+        outW,
+        outH,
+        currentParams,
+        isCamera && facingMode === 'user'
+      );
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+
+      if (screenFlash.classList.contains('active')) {
+        screenFlash.classList.remove('active');
+      }
+
+      // 恢復預覽尺寸
+      if (!isCamera) {
+        renderSinglePhoto();
+      }
+
+      const blob = dataURLToBlob(dataUrl);
+
+      if (lastCaptureUrl) {
+        URL.revokeObjectURL(lastCaptureUrl);
+      }
+      lastCaptureBlob = blob;
+      lastCaptureUrl = URL.createObjectURL(blob);
+
+      // 更新左下角最近拍攝縮圖
+      lastThumb.src = lastCaptureUrl;
+      lastThumb.classList.remove('hidden');
+      galleryIcon.classList.add('hidden');
+
+      // 顯示成品預覽視窗，讓使用者一鍵存入相簿或下載
+      resultImage.src = lastCaptureUrl;
+      resultModal.classList.remove('hidden');
+    } catch (err) {
+      console.error('產生圖片失敗:', err);
+      showToast('產生圖片發生錯誤：' + (err && err.message ? err.message : '請重試'));
     }
-
-    const isCamera = mode === 'camera';
-    if (isCamera && (video.readyState < 2 || !video.videoWidth)) {
-      showToast('相機準備中，請稍候再拍');
-      return;
-    }
-    if (!isCamera && !importedImage) {
-      showToast('請先選擇一張照片');
-      return;
-    }
-
-    // 前鏡頭補光模擬：全螢幕亮起柔白光 260ms
-    if (isCamera && flashOn && facingMode === 'user') {
-      screenFlash.classList.add('active');
-      await new Promise((resolve) => setTimeout(resolve, 260));
-    }
-
-    triggerShutterAnimation();
-
-    const source = isCamera ? video : importedImage;
-    const srcW = isCamera ? video.videoWidth : importedImage.naturalWidth;
-    const srcH = isCamera ? video.videoHeight : importedImage.naturalHeight;
-    const { outW, outH } = getExportDimensions(srcW, srcH);
-
-    captureRenderer.render(
-      source,
-      srcW,
-      srcH,
-      outW,
-      outH,
-      currentParams,
-      isCamera && facingMode === 'user'
-    );
-
-    if (screenFlash.classList.contains('active')) {
-      screenFlash.classList.remove('active');
-    }
-
-    captureCanvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          showToast('圖片產生失敗，請重試');
-          return;
-        }
-
-        if (lastCaptureUrl) {
-          URL.revokeObjectURL(lastCaptureUrl);
-        }
-        lastCaptureBlob = blob;
-        lastCaptureUrl = URL.createObjectURL(blob);
-
-        // 更新左下角最近拍攝縮圖
-        lastThumb.src = lastCaptureUrl;
-        lastThumb.classList.remove('hidden');
-        galleryIcon.classList.add('hidden');
-
-        // 顯示成品預覽視窗，讓使用者一鍵存入相簿
-        resultImage.src = lastCaptureUrl;
-        resultModal.classList.remove('hidden');
-      },
-      'image/jpeg',
-      0.95
-    );
   }
 
   function getFilename() {
@@ -409,6 +422,21 @@
     downloadCapturedFile();
   }
 
+  // 將超高解析度照片安全縮放至最大邊 2048px（防止 iOS Safari WebGL 爆記憶體）
+  function normalizeImageForWebGL(img) {
+    const maxEdge = 2048;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (w <= maxEdge && h <= maxEdge) return img;
+    const scale = maxEdge / Math.max(w, h);
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.round(w * scale);
+    tmp.height = Math.round(h * scale);
+    const ctx = tmp.getContext('2d');
+    ctx.drawImage(img, 0, 0, tmp.width, tmp.height);
+    return tmp;
+  }
+
   // 從相簿匯入照片套用 G7x2 濾鏡
   function handleFileSelected(event) {
     const file = event.target.files && event.target.files[0];
@@ -417,17 +445,23 @@
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      initRenderers();
-      importedImage = img;
-      mode = 'photo';
-      cancelAnimationFrame(rafId);
-      cameraOverlay.classList.add('hidden');
-      resultModal.classList.add('hidden');
-      photoModeBar.classList.remove('hidden');
-      shutterLabel.classList.remove('hidden');
-      renderSinglePhoto();
-      showToast('已套用濾鏡！按「儲存／下載」或下方「存圖」即可下載');
-      URL.revokeObjectURL(url);
+      try {
+        initRenderers();
+        importedImage = normalizeImageForWebGL(img);
+        mode = 'photo';
+        cancelAnimationFrame(rafId);
+        cameraOverlay.classList.add('hidden');
+        resultModal.classList.add('hidden');
+        photoModeBar.classList.remove('hidden');
+        shutterLabel.classList.remove('hidden');
+        renderSinglePhoto();
+        showToast('已套用濾鏡！按「儲存／下載」或下方「存圖」即可下載');
+      } catch (err) {
+        console.error('載入照片失敗:', err);
+        showToast('載入照片失敗：' + (err && err.message ? err.message : '請重試'));
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     };
     img.onerror = () => {
       showToast('無法讀取這張圖片');
