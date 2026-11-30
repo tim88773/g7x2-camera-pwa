@@ -314,9 +314,9 @@ class G7x2Renderer {
   }
 
   /**
-   * 繪製來源畫面（video 或 Image）到 Canvas，並套用 G7x2 濾鏡
+   * 繪製來源畫面（video 或 Image）到 Canvas，並套用 G7x2 濾鏡與平滑變焦
    */
-  render(source, srcWidth, srcHeight, outWidth, outHeight, params, mirror = false) {
+  render(source, srcWidth, srcHeight, outWidth, outHeight, params, mirror = false, zoom = 1.0) {
     if (!srcWidth || !srcHeight || !outWidth || !outHeight) return;
 
     const gl = this.gl;
@@ -329,7 +329,7 @@ class G7x2Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
 
-    // 計算置中裁切（object-fit: cover 效果）
+    // 計算置中裁切（object-fit: cover 效果）＋ 平滑變焦
     const srcAspect = srcWidth / srcHeight;
     const outAspect = outWidth / outHeight;
     let cropScaleX = 1.0;
@@ -340,6 +340,10 @@ class G7x2Renderer {
     } else {
       cropScaleY = srcAspect / outAspect;
     }
+
+    const safeZoom = Math.max(1.0, Math.min(4.0, zoom || 1.0));
+    cropScaleX /= safeZoom;
+    cropScaleY /= safeZoom;
 
     const cropOffsetX = (1.0 - cropScaleX) * 0.5;
     const cropOffsetY = (1.0 - cropScaleY) * 0.5;
