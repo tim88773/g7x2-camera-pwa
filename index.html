@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- 前鏡頭柔光補光遮罩 -->
@@ -153,8 +153,12 @@
           <input id="slider-glow" type="range" min="0" max="100" value="38" />
         </label>
         <label class="slider-row">
-          <span>畫面亮度 <strong id="val-exposure">+12</strong></span>
-          <input id="slider-exposure" type="range" min="-30" max="40" value="12" />
+          <span>畫面亮度 <strong id="val-exposure">+18</strong></span>
+          <input id="slider-exposure" type="range" min="-30" max="40" value="18" />
+        </label>
+        <label class="slider-row slider-wide">
+          <span>清晰銳化（林襄秘訣） <strong id="val-sharpen">+30</strong></span>
+          <input id="slider-sharpen" type="range" min="0" max="60" value="30" />
         </label>
       </div>
     </section>
@@ -163,7 +167,8 @@
     <footer class="bottom-controls">
       <!-- 濾鏡預設膠囊列 -->
       <div id="preset-strip" class="preset-strip" role="tablist" aria-label="濾鏡風格">
-        <button class="preset-chip active" data-preset="linxiang" type="button">林襄 G7x2</button>
+        <button class="preset-chip active" data-preset="linxiang_full" type="button">林襄完整版</button>
+        <button class="preset-chip" data-preset="linxiang" type="button">林襄 20%</button>
         <button class="preset-chip" data-preset="g12" type="button">閃光 G12</button>
         <button class="preset-chip" data-preset="classic" type="button">G7x2 冷白</button>
         <button class="preset-chip" data-preset="pink" type="button">G7x2 粉嫩</button>
@@ -235,7 +240,7 @@
   <!-- 輕量提示吐司 -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="shader.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="shader.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

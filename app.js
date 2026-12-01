@@ -3,7 +3,7 @@
  */
 
 (() => {
-  const STORAGE_KEY = 'g7x2_camera_settings_v2';
+  const STORAGE_KEY = 'g7x2_camera_settings_v3';
   const RATIOS = [
     { id: '3-4', label: '3:4', value: 3 / 4 },
     { id: '9-16', label: '9:16', value: 9 / 16 },
@@ -70,6 +70,7 @@
     pink: document.getElementById('slider-pink'),
     glow: document.getElementById('slider-glow'),
     exposure: document.getElementById('slider-exposure'),
+    sharpen: document.getElementById('slider-sharpen'),
   };
 
   const sliderVals = {
@@ -77,6 +78,7 @@
     pink: document.getElementById('val-pink'),
     glow: document.getElementById('val-glow'),
     exposure: document.getElementById('val-exposure'),
+    sharpen: document.getElementById('val-sharpen'),
   };
 
   // 應用狀態
@@ -96,9 +98,9 @@
   let importedImages = [];
   let importedIndex = 0;
 
-  // 預設直接套用「林襄 G7x2 (20%)」
-  let currentPresetKey = 'linxiang';
-  let currentParams = { ...window.G7X2_PRESETS.linxiang };
+  // 預設直接套用「林襄完整版（閃光 G7x2 30% + 透亮肌 12% + 質感 10% + 銳化 +30）」
+  let currentPresetKey = 'linxiang_full';
+  let currentParams = { ...window.G7X2_PRESETS.linxiang_full };
 
   // 最近輸出成品（支援單張圖片、多張批次圖片或影片）
   let outputItems = []; // [{ blob, url, mime, ext, kind }]
@@ -191,16 +193,19 @@
   }
 
   function syncControlsUI() {
-    sliders.intensity.value = Math.round(currentParams.intensity * 100);
-    sliders.pink.value = Math.round(currentParams.pink * 100);
-    sliders.glow.value = Math.round(currentParams.glow * 100);
-    sliders.exposure.value = Math.round(currentParams.exposure * 100);
+    sliders.intensity.value = Math.round((currentParams.intensity || 0) * 100);
+    sliders.pink.value = Math.round((currentParams.pink || 0) * 100);
+    sliders.glow.value = Math.round((currentParams.glow || 0) * 100);
+    sliders.exposure.value = Math.round((currentParams.exposure || 0) * 100);
+    sliders.sharpen.value = Math.round((currentParams.sharpen || 0) * 100);
 
     sliderVals.intensity.textContent = `${sliders.intensity.value}%`;
     sliderVals.pink.textContent = `${sliders.pink.value}%`;
     sliderVals.glow.textContent = `${sliders.glow.value}%`;
-    const expStr = formatExposureLabel(currentParams.exposure);
+    const expStr = formatExposureLabel(currentParams.exposure || 0);
     sliderVals.exposure.textContent = expStr;
+    const sharpVal = Number(sliders.sharpen.value);
+    sliderVals.sharpen.textContent = sharpVal > 0 ? `+${sharpVal}` : '0';
     focusExpVal.textContent = expStr;
 
     presetStrip.querySelectorAll('.preset-chip').forEach((btn) => {

@@ -340,6 +340,10 @@ body {
   gap: 10px 14px;
 }
 
+.slider-wide {
+  grid-column: 1 / -1;
+}
+
 .slider-row {
   display: flex;
   flex-direction: column;

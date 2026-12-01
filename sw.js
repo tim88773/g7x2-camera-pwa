@@ -1,10 +1,10 @@
-const CACHE_NAME = 'g7x2-camera-pwa-v7';
+const CACHE_NAME = 'g7x2-camera-pwa-v8';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=7',
-  './shader.js?v=7',
-  './app.js?v=7',
+  './styles.css?v=8',
+  './shader.js?v=8',
+  './app.js?v=8',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

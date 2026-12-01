@@ -7,8 +7,23 @@
  */
 
 const G7X2_PRESETS = {
+  linxiang_full: {
+    name: '林襄完整版',
+    intensity: 0.30, // 對應第 1 層閃光 G7x2 30%（同時內建第 2 層透亮肌 12% + 第 3 層質感 10%）
+    pink: 0.62,
+    glow: 0.30,
+    exposure: 0.18,
+    contrast: 0.10,
+    coolness: 0.45,
+    shadowLift: 0.58,
+    shadowBlue: 0.13,
+    oilControl: 0.68,
+    clarity: 0.44,
+    sharpen: 0.30, // 對應第 4 步：調色 → 細節 → 銳化 +30
+    flashScale: 1.95,
+  },
   linxiang: {
-    name: '林襄 G7x2',
+    name: '林襄 20%',
     intensity: 0.20,
     pink: 0.58,
     glow: 0.32,
@@ -19,7 +34,8 @@ const G7X2_PRESETS = {
     shadowBlue: 0.12,
     oilControl: 0.65,
     clarity: 0.36,
-    flashScale: 2.2, // 讓 20% 強度即呈現完美自然的林襄閃光救圖效果
+    sharpen: 0.15,
+    flashScale: 2.2,
   },
   g12: {
     name: '閃光 G12',
@@ -33,7 +49,8 @@ const G7X2_PRESETS = {
     shadowBlue: 0.18,
     oilControl: 0.55,
     clarity: 0.30,
-    flashScale: 1.55, // 50% 強度呈現更清冷透亮的 G12 閃光感
+    sharpen: 0.20,
+    flashScale: 1.55,
   },
   classic: {
     name: 'G7x2 冷白',
@@ -47,6 +64,7 @@ const G7X2_PRESETS = {
     shadowBlue: 0.08,
     oilControl: 0.25,
     clarity: 0.10,
+    sharpen: 0.12,
     flashScale: 1.0,
   },
   pink: {
@@ -61,6 +79,7 @@ const G7X2_PRESETS = {
     shadowBlue: 0.05,
     oilControl: 0.28,
     clarity: 0.08,
+    sharpen: 0.10,
     flashScale: 1.0,
   },
   creamy: {
@@ -75,6 +94,7 @@ const G7X2_PRESETS = {
     shadowBlue: 0.06,
     oilControl: 0.20,
     clarity: 0.0,
+    sharpen: 0.05,
     flashScale: 1.0,
   },
   original: {
@@ -89,6 +109,7 @@ const G7X2_PRESETS = {
     shadowBlue: 0.0,
     oilControl: 0.0,
     clarity: 0.0,
+    sharpen: 0.0,
     flashScale: 1.0,
   },
 };
@@ -124,6 +145,7 @@ const FRAGMENT_SHADER_SRC = `
   uniform float u_shadowBlue;
   uniform float u_oilControl;
   uniform float u_clarity;
+  uniform float u_sharpen;
 
   varying vec2 v_texCoord;
 
@@ -238,6 +260,20 @@ const FRAGMENT_SHADER_SRC = `
     col = clamp(col, 0.0, 1.0);
 
     vec3 finalColor = mix(orig, col, clamp(u_intensity, 0.0, 1.0));
+
+    // 6. 最後步驟：高清細節銳化（對應林襄「調色 → 細節 → 銳化 +30」，消除霧化感）
+    if (u_sharpen > 0.005) {
+      vec3 nU = texture2D(u_image, uv + vec2(0.0, u_texelSize.y)).rgb;
+      vec3 nD = texture2D(u_image, uv - vec2(0.0, u_texelSize.y)).rgb;
+      vec3 nL = texture2D(u_image, uv - vec2(u_texelSize.x, 0.0)).rgb;
+      vec3 nR = texture2D(u_image, uv + vec2(u_texelSize.x, 0.0)).rgb;
+      vec3 avgN = (nU + nD + nL + nR) * 0.25;
+      vec3 detail = orig - avgN;
+      // 柔和限制極端邊緣，避免產生刺眼白邊或放大暗部噪點
+      vec3 clampedDetail = clamp(detail, vec3(-0.18), vec3(0.18));
+      finalColor = clamp(finalColor + clampedDetail * (u_sharpen * 1.45), 0.0, 1.0);
+    }
+
     gl_FragColor = vec4(finalColor, 1.0);
   }
 `;
@@ -309,6 +345,7 @@ class G7x2Renderer {
       u_shadowBlue: gl.getUniformLocation(program, 'u_shadowBlue'),
       u_oilControl: gl.getUniformLocation(program, 'u_oilControl'),
       u_clarity: gl.getUniformLocation(program, 'u_clarity'),
+      u_sharpen: gl.getUniformLocation(program, 'u_sharpen'),
     };
   }
 
@@ -410,6 +447,7 @@ class G7x2Renderer {
     gl.uniform1f(this.locations.u_shadowBlue, params.shadowBlue || 0);
     gl.uniform1f(this.locations.u_oilControl, params.oilControl || 0);
     gl.uniform1f(this.locations.u_clarity, params.clarity || 0);
+    gl.uniform1f(this.locations.u_sharpen, bypass ? 0.0 : (params.sharpen || 0));
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
